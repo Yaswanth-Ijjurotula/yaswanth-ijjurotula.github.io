@@ -121,10 +121,116 @@
     const li = items[hover];
     items.forEach((x) => x.classList.toggle("picked", x === li));
     li.scrollIntoView({ block: "center" });
+    li.closest(".skill-row").querySelector("h3").dispatchEvent(new Event("scramble"));
     leave();
   });
 
   new ResizeObserver(layout).observe(box);
   document.fonts?.load('700 100px "Redaction"').then(layout, () => {});
   document.documentElement.classList.add("ring-ready");
+})();
+
+// Hovering a heading scrambles its letters, then they settle from left to right.
+(() => {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const LOWER = "abcdefghijklmnopqrstuvwxyz0123456789";
+  const STEP = 28; // ms before each next letter settles
+  const running = new WeakSet();
+
+  const noise = (ch) => {
+    if (!/[a-z0-9]/i.test(ch)) return ch;
+    const r = LOWER[Math.floor(Math.random() * LOWER.length)];
+    return ch === ch.toUpperCase() ? r.toUpperCase() : r;
+  };
+
+  function scramble(el) {
+    if (calm.matches || running.has(el)) return;
+    running.add(el);
+    const text = el.textContent;
+    el.setAttribute("aria-label", text);
+
+    // Lock each word to its real width so the heading never re-wraps mid-animation.
+    let at = 0;
+    const words = text.split(" ").map((word) => {
+      const span = document.createElement("span");
+      span.className = "word";
+      span.textContent = word;
+      const part = { span, word, from: at };
+      at += word.length + 1;
+      return part;
+    });
+    el.replaceChildren(...words.flatMap((w, i) => (i ? [" ", w.span] : [w.span])));
+    const widths = words.map((w) => w.span.getBoundingClientRect().width);
+    words.forEach((w, i) => { w.span.style.width = `${widths[i]}px`; });
+
+    const start = performance.now();
+    const frame = (now) => {
+      const settled = Math.floor((now - start) / STEP);
+      if (settled >= text.length) {
+        el.textContent = text;
+        el.removeAttribute("aria-label");
+        running.delete(el);
+        return;
+      }
+      for (const { span, word, from } of words) {
+        span.textContent = [...word].map((ch, i) => (from + i < settled ? ch : noise(ch))).join("");
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  for (const el of document.querySelectorAll("h2, h3")) {
+    el.addEventListener("pointerenter", () => scramble(el));
+    el.addEventListener("scramble", () => scramble(el));
+  }
+})();
+
+// Project names show a preview card that trails the pointer.
+// Set the picture with data-peek="path/to/image" on the project's <h3>.
+(() => {
+  const card = document.querySelector(".peek");
+  if (!card) return;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const mouse = matchMedia("(hover: hover) and (pointer: fine)");
+  const goal = { x: 0, y: 0 }, pos = { x: 0, y: 0 };
+  let frame = 0, edge = 0;
+
+  function follow() {
+    const ease = calm.matches ? 1 : 0.2;
+    pos.x += (goal.x - pos.x) * ease;
+    pos.y += (goal.y - pos.y) * ease;
+    card.style.transform = `translate(${pos.x}px, ${pos.y}px)`;
+    const moving = Math.abs(goal.x - pos.x) > 0.5 || Math.abs(goal.y - pos.y) > 0.5;
+    frame = moving ? requestAnimationFrame(follow) : 0;
+  }
+  function aim(e) {
+    const w = card.offsetWidth, h = card.offsetHeight;
+    // Sit just past the end of the name so it stays readable, or as far right as fits.
+    goal.x = Math.max(16, Math.min(Math.max(e.clientX, edge) + 32, innerWidth - 16 - w));
+    goal.y = Math.min(Math.max(16, e.clientY - h / 2), innerHeight - 16 - h);
+    frame ||= requestAnimationFrame(follow);
+  }
+  const hide = () => card.classList.remove("is-on");
+
+  for (const name of document.querySelectorAll("[data-peek]")) {
+    new Image().src = name.dataset.peek; // load ahead so the first hover isn't blank
+    name.addEventListener("pointerenter", (e) => {
+      if (!mouse.matches) return;
+      const text = document.createRange();
+      text.selectNodeContents(name);
+      edge = text.getBoundingClientRect().right;
+      card.style.backgroundImage = `url("${name.dataset.peek}")`;
+      aim(e);
+      Object.assign(pos, goal);
+      card.classList.add("is-on");
+    });
+    name.addEventListener("pointermove", (e) => {
+      if (!mouse.matches) return;
+      aim(e);
+      card.classList.add("is-on");
+    });
+    name.addEventListener("pointerleave", hide);
+  }
+  addEventListener("scroll", hide, { passive: true });
 })();

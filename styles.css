@@ -63,6 +63,17 @@ summary::-webkit-details-marker { display: none; }
 details .less, details[open] .more { display: none; }
 details[open] .less { display: inline; }
 
+/* Heading hover: letters scramble (script.js), sibling names dim, projects show a preview card */
+h2, h3 { width: fit-content; }
+h3 { transition: color .25s; }
+.word { display: inline-block; white-space: nowrap; }
+@media (hover: hover) {
+  section:has(h3:hover) h3:not(:hover) { color: var(--faint); }
+}
+.peek { position: fixed; top: 0; left: 0; z-index: 5; width: min(400px, 28vw); aspect-ratio: 16 / 10; background: center / cover no-repeat #0d0d0c; border-radius: 3px; box-shadow: 0 0 0 1px #ffffff1f, 0 20px 60px #0009; pointer-events: none; opacity: 0; scale: .92; transition: opacity .2s, scale .3s cubic-bezier(.2, .7, .2, 1); }
+.peek.is-on { opacity: 1; scale: 1; }
+@media (hover: none), (pointer: coarse) { .peek { display: none; } }
+
 /* Skills */
 .skill-row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 12px var(--edge); align-items: baseline; padding-block: 22px 26px; border-bottom: 1px solid var(--rule); }
 .skill-row h3 { font: 700 clamp(28px, 3vw, 48px)/1 var(--display); letter-spacing: -.01em; text-wrap: balance; }
