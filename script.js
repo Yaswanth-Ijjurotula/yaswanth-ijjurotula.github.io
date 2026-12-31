@@ -234,3 +234,99 @@
   }
   addEventListener("scroll", hide, { passive: true });
 })();
+
+// Space: small white dots drift slowly behind the page and part around the cursor.
+(() => {
+  const HOLE = 110;     // radius of the empty circle around the cursor, in px
+  const REACH = 190;    // dots out to here are squeezed outward to make room
+  const DENSITY = 4500; // one dot per this many square px
+  const SPEED = 9;      // average drift, in px per second
+
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  canvas.className = "space";
+  canvas.setAttribute("aria-hidden", "true");
+  document.body.prepend(canvas);
+
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  let w = 0, h = 0, dots = [], cursor = null, last = 0, frame = 0;
+
+  // Nearer dots are bigger, brighter and faster, which gives the field some depth.
+  function dot() {
+    const near = Math.random() ** 2;
+    const angle = -0.35 + (Math.random() - 0.5) * 1.2;
+    const speed = SPEED * (0.5 + near * 1.6);
+    return {
+      x: Math.random() * w, y: Math.random() * h,
+      vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+      r: 0.6 + near * 0.9, alpha: 0.3 + near * 0.5,
+      dx: 0, dy: 0, // current push away from the cursor
+    };
+  }
+
+  function resize() {
+    const oldW = w, oldH = h;
+    w = canvas.clientWidth; h = canvas.clientHeight;
+    if (!w || !h) return;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (oldW && oldH) for (const d of dots) { d.x *= w / oldW; d.y *= h / oldH; }
+    const count = Math.min(600, Math.round((w * h) / DENSITY));
+    dots.length = Math.min(dots.length, count);
+    while (dots.length < count) dots.push(dot());
+    paint(0);
+  }
+
+  function paint(dt) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#fff";
+    const ease = 1 - Math.exp(-dt * 9);
+    for (const d of dots) {
+      // Wrap a little outside the edges so dots never pop in or out of view.
+      d.x = ((d.x + d.vx * dt + 10) % (w + 20) + w + 20) % (w + 20) - 10;
+      d.y = ((d.y + d.vy * dt + 10) % (h + 20) + h + 20) % (h + 20) - 10;
+      let gx = 0, gy = 0;
+      if (cursor) {
+        const ox = d.x - cursor.x, oy = d.y - cursor.y, dist = Math.hypot(ox, oy) || 0.01;
+        if (dist < REACH) {
+          const push = HOLE + dist * (1 - HOLE / REACH) - dist;
+          gx = (ox / dist) * push; gy = (oy / dist) * push;
+        }
+      }
+      d.dx += (gx - d.dx) * ease;
+      d.dy += (gy - d.dy) * ease;
+      // Pushed dots brighten, so the edge of the circle shows.
+      ctx.globalAlpha = Math.min(1, d.alpha + Math.hypot(d.dx, d.dy) / HOLE * 0.6);
+      ctx.beginPath();
+      ctx.arc(d.x + d.dx, d.y + d.dy, d.r, 0, 7);
+      ctx.fill();
+    }
+  }
+
+  function tick(now) {
+    paint(Math.min((now - last) / 1000, 0.05));
+    last = now;
+    frame = requestAnimationFrame(tick);
+  }
+  function start() {
+    cancelAnimationFrame(frame);
+    if (calm.matches) { cursor = null; for (const d of dots) d.dx = d.dy = 0; paint(0); return; }
+    last = performance.now();
+    frame = requestAnimationFrame(tick);
+  }
+
+  const point = (e) => { cursor = { x: e.clientX, y: e.clientY }; };
+  const release = () => { cursor = null; };
+  addEventListener("pointermove", point, { passive: true });
+  addEventListener("pointerdown", point, { passive: true });
+  addEventListener("pointerup", (e) => { if (e.pointerType !== "mouse") release(); });
+  addEventListener("pointercancel", release);
+  document.documentElement.addEventListener("pointerleave", release);
+  addEventListener("blur", release);
+
+  new ResizeObserver(resize).observe(canvas);
+  calm.addEventListener("change", start);
+  start();
+})();
