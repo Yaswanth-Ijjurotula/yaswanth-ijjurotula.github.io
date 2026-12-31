@@ -180,7 +180,7 @@
     requestAnimationFrame(frame);
   }
 
-  for (const el of document.querySelectorAll("h2, h3")) {
+  for (const el of document.querySelectorAll("h1 span, h2, h3")) {
     el.addEventListener("pointerenter", () => scramble(el));
     el.addEventListener("scramble", () => scramble(el));
   }
