@@ -127,7 +127,6 @@
 
   new ResizeObserver(layout).observe(box);
   document.fonts?.load('700 100px "Redaction"').then(layout, () => {});
-  document.documentElement.classList.add("ring-ready");
 })();
 
 // Hovering a heading scrambles its letters, then they settle from left to right.
